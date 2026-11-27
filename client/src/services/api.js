@@ -91,6 +91,8 @@ export const api = {
     request(`/gamification/reminders/${id}`, { method: 'DELETE' }),
   joinChallenge: (challengeId) =>
     request(`/gamification/challenges/${challengeId}/join`, { method: 'POST' }),
+  maintainStreak: () => request('/gamification/maintain-streak', { method: 'POST' }),
+  claimStreakReward: () => request('/gamification/claim-streak-5day', { method: 'POST' }),
   getLeaderboard: () => request('/gamification/leaderboard'),
   getRewards: () => request('/gamification/rewards'),
 

@@ -49,7 +49,9 @@ const ACTION_BADGE_MAP = {
   COURSE_COMPLETED: 'Eco Scholar',
   COMMUNITY_POST: 'Community Voice',
   NGO_DRIVE_CREATED: 'Drive Initiator',
-  NGO_BATCH_LOGGED: 'Canopy Multiplier'
+  NGO_BATCH_LOGGED: 'Canopy Multiplier',
+  STREAK_MAINTAINED: 'Streak Pioneer',
+  STREAK_5DAY_MILESTONE: '5-Day Green Streak'
 };
 
 export const calculateLevel = (xp) => Math.floor(Math.max(0, xp) / 100) + 1;

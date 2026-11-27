@@ -69,6 +69,10 @@ const CommunitySchema = new mongoose.Schema(
       type: [String],
       default: []
     },
+    requiredXp: {
+      type: Number,
+      default: 0
+    },
     members: {
       type: [mongoose.Schema.Types.ObjectId],
       ref: 'User',
@@ -89,6 +93,7 @@ const SEED_COMMUNITIES = [
     slug: 'urban-balcony-gardeners',
     name: 'Urban & Balcony Gardeners',
     category: 'Compact Spaces',
+    requiredXp: 0,
     description:
       'Tips on container gardening, vertical planters, shade-tolerant ornamentals, and city balcony microclimates.',
     focusTags: ['Balcony', 'Pothos', 'Indoor Air', 'Containers'],
@@ -107,6 +112,7 @@ const SEED_COMMUNITIES = [
     slug: 'medicinal-kitchen-herbs',
     name: 'Medicinal & Kitchen Herbs',
     category: 'Edible & Healing',
+    requiredXp: 20,
     description:
       'Grow Tulsi, Mint, Coriander, Aloe Vera, and Curry Leaf organically on kitchen windowsills and terraces.',
     focusTags: ['Tulsi', 'Aloe Vera', 'Herbs', 'Organic'],
@@ -125,6 +131,7 @@ const SEED_COMMUNITIES = [
     slug: 'native-trees-reforestation',
     name: 'Native Trees & Reforestation',
     category: 'Biodiversity',
+    requiredXp: 50,
     description:
       'Collaborate on native saplings (Neem, Peepal, Arjuna, Pongamia), mulching practices, and urban heat-island cooling.',
     focusTags: ['Native Trees', 'Carbon Capture', 'Mulching', 'Canopy'],
@@ -144,6 +151,7 @@ const SEED_COMMUNITIES = [
     slug: 'ngo-campus-plantation-network',
     name: 'NGO & Campus Plantation Network',
     category: 'Group Drives',
+    requiredXp: 80,
     description:
       'Connects NGOs, school eco-clubs, and high-XP individual caretakers for coordinated neighborhood plantation drives.',
     focusTags: ['NGO Drives', 'Volunteers', 'Survival Audits', 'Campus'],

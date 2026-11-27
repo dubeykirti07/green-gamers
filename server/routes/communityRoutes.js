@@ -10,7 +10,7 @@ const router = express.Router();
 
 router.use(authMiddleware);
 
-const formatCommunity = (community, userId) => {
+const formatCommunity = (community, userId, userXp = 0) => {
   const safeUserId = String(userId ?? '');
   const memberIds = (community?.members || [])
     .filter((m) => m != null)
@@ -18,6 +18,7 @@ const formatCommunity = (community, userId) => {
   const posts = [...(community?.posts || [])].sort(
     (a, b) => new Date(b?.createdAt || 0) - new Date(a?.createdAt || 0)
   );
+  const requiredXp = community?.requiredXp ?? 0;
   return {
     _id: community?._id,
     slug: community?.slug || '',
@@ -25,6 +26,8 @@ const formatCommunity = (community, userId) => {
     category: community?.category || 'General',
     description: community?.description || '',
     focusTags: community?.focusTags || [],
+    requiredXp,
+    isEligible: userXp >= requiredXp,
     memberCount: memberIds.length,
     isJoined: safeUserId !== '' && memberIds.includes(safeUserId),
     posts: posts.slice(0, 30)
@@ -34,9 +37,13 @@ const formatCommunity = (community, userId) => {
 router.get('/', async (req, res, next) => {
   try {
     await ensureCommunitiesSeeded();
-    const communities = await Community.find().sort({ name: 1 }).lean();
+    const [communities, user] = await Promise.all([
+      Community.find().sort({ requiredXp: 1, name: 1 }).lean(),
+      User.findById(req.userId).select('xp').lean()
+    ]);
+    const userXp = user?.xp ?? 0;
     return res.json({
-      communities: communities.map((c) => formatCommunity(c, req.userId))
+      communities: communities.map((c) => formatCommunity(c, req.userId, userXp))
     });
   } catch (error) {
     return next(error);
@@ -46,15 +53,28 @@ router.get('/', async (req, res, next) => {
 router.post('/:slug/join', async (req, res, next) => {
   try {
     await ensureCommunitiesSeeded();
+    const [existingCommunity, currentUser] = await Promise.all([
+      Community.findOne({ slug: req.params.slug }).lean(),
+      User.findById(req.userId).select('xp').lean()
+    ]);
+
+    if (!existingCommunity) {
+      return res.status(404).json({ message: 'Community not found.' });
+    }
+
+    const userXp = currentUser?.xp ?? 0;
+    const requiredXp = existingCommunity.requiredXp ?? 0;
+    if (userXp < requiredXp) {
+      return res.status(403).json({
+        message: `Requires ${requiredXp} XP to join ${existingCommunity.name} (you have ${userXp} XP).`
+      });
+    }
+
     const community = await Community.findOneAndUpdate(
       { slug: req.params.slug },
       { $addToSet: { members: req.userId } },
       { new: true }
     ).lean();
-
-    if (!community) {
-      return res.status(404).json({ message: 'Community not found.' });
-    }
 
     const updatedUser = await User.findByIdAndUpdate(
       req.userId,
@@ -64,7 +84,7 @@ router.post('/:slug/join', async (req, res, next) => {
 
     return res.json({
       message: `Joined ${community.name}`,
-      community: formatCommunity(community, req.userId),
+      community: formatCommunity(community, req.userId, updatedUser?.xp ?? userXp),
       user: sanitizeUser(updatedUser)
     });
   } catch (error) {

@@ -4,7 +4,10 @@ import { Circle, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } 
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
+  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -24,6 +27,7 @@ import {
   CloudRain,
   Droplets,
   Edit3,
+  Flame,
   GraduationCap,
   Layers,
   Leaf,
@@ -184,6 +188,229 @@ const ROBOT_CARE_TIPS = [
   'Tip: Planting in an advised Priority Zone unlocks +50 Bonus XP for your Eco profile.'
 ];
 
+function DailyActivityHeatmap({
+  heatmapDays = [],
+  streakInfo = {},
+  onMaintainStreak,
+  onClaim5DayStreak,
+  maintainingStreak = false,
+  claimingReward = false,
+  compact = false
+}) {
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [hoveredDay, setHoveredDay] = useState(null);
+
+  // Group into 10 weeks (7 days each)
+  const weeks = useMemo(() => {
+    if (!heatmapDays || heatmapDays.length === 0) return [];
+    const cols = [];
+    for (let i = 0; i < heatmapDays.length; i += 7) {
+      cols.push(heatmapDays.slice(i, i + 7));
+    }
+    return cols;
+  }, [heatmapDays]);
+
+  const activeDay =
+    hoveredDay ||
+    selectedDay ||
+    (heatmapDays.length > 0 ? heatmapDays[heatmapDays.length - 1] : null);
+
+  const totalActions = useMemo(() => {
+    return (heatmapDays || []).reduce((acc, d) => acc + (d.count || 0), 0);
+  }, [heatmapDays]);
+
+  const totalHeatmapXp = useMemo(() => {
+    return (heatmapDays || []).reduce((acc, d) => acc + (d.xp || 0), 0);
+  }, [heatmapDays]);
+
+  const activeDaysCount = useMemo(() => {
+    return (heatmapDays || []).filter((d) => (d.count || 0) > 0 || (d.xp || 0) > 0).length;
+  }, [heatmapDays]);
+
+  return (
+    <div className="space-y-4">
+      {/* Streak Maintenance & 5-Day Milestone Reward Card */}
+      {!compact && (
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-teal-500/15 border border-amber-500/30 flex flex-col md:flex-row items-center justify-between gap-4 shadow-lg shadow-amber-950/20">
+          <div className="flex items-center gap-3 w-full md:w-auto">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center shrink-0">
+              <Flame className="w-6 h-6 text-amber-400 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-sm sm:text-base font-bold text-white">Daily Consistency Streak</h4>
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  🔥 {streakInfo?.currentStreak || 0} {streakInfo?.currentStreak === 1 ? 'Day' : 'Days'}
+                </span>
+                <span className="text-xs text-slate-400">
+                  (Best: {streakInfo?.bestStreak || 0}d)
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 mt-0.5">
+                {streakInfo?.todayActive
+                  ? "Today's streak is active and maintained! Great botanical commitment."
+                  : "Keep your streak alive—complete a care action or tap Maintain Streak."}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+            {!streakInfo?.todayActive ? (
+              <button
+                type="button"
+                disabled={maintainingStreak}
+                onClick={onMaintainStreak}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition flex items-center gap-1.5 shadow-md shadow-amber-500/20"
+              >
+                <Flame className="w-3.5 h-3.5" />
+                Maintain Streak (+15 XP)
+              </button>
+            ) : (
+              <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                Maintained Today
+              </span>
+            )}
+
+            {streakInfo?.canClaim5DayReward ? (
+              <button
+                type="button"
+                disabled={claimingReward}
+                onClick={onClaim5DayStreak}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold text-xs transition flex items-center gap-1.5 shadow-lg shadow-emerald-500/30 animate-pulse"
+              >
+                <Award className="w-4 h-4 text-slate-950" />
+                Claim 5-Day Streak (+100 XP)!
+              </button>
+            ) : streakInfo?.hasClaimed5DayReward ? (
+              <span className="px-3 py-1.5 rounded-xl bg-slate-800 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5 text-amber-400" />
+                5-Day Streak Milestone Unlocked
+              </span>
+            ) : (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300 flex items-center gap-2">
+                <span className="text-[11px] text-slate-400">5-Day Goal:</span>
+                <div className="w-16 h-2 rounded-full bg-slate-700 overflow-hidden">
+                  <div
+                    className="h-full bg-amber-400 rounded-full transition-all"
+                    style={{ width: `${Math.min(100, ((streakInfo?.currentStreak || 0) / 5) * 100)}%` }}
+                  />
+                </div>
+                <span className="font-bold text-amber-300">{streakInfo?.currentStreak || 0}/5d</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* GitHub/CodeChef Consistency Matrix Grid */}
+      <div className="p-4 rounded-2xl bg-slate-900/85 border border-emerald-500/25 space-y-3 shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-sm font-bold text-white flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-emerald-400" />
+              Daily Activity Consistency Heatmap (Last 10 Weeks)
+            </h4>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {activeDaysCount} active days • {totalActions} actions logged • +{totalHeatmapXp} XP earned
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span>Less</span>
+            <span className="w-3 h-3 rounded-[2px] bg-slate-800/80 border border-slate-700/40" />
+            <span className="w-3 h-3 rounded-[2px] bg-emerald-950 border border-emerald-800/60" />
+            <span className="w-3 h-3 rounded-[2px] bg-emerald-700 border border-emerald-600" />
+            <span className="w-3 h-3 rounded-[2px] bg-emerald-500 border border-emerald-400" />
+            <span className="w-3 h-3 rounded-[2px] bg-emerald-400 border border-emerald-200" />
+            <span>More</span>
+          </div>
+        </div>
+
+        {/* Calendar Matrix View */}
+        <div className="overflow-x-auto gg-scrollbar pb-2">
+          <div className="inline-flex gap-1.5 pt-1">
+            {/* Weekday Labels (Sun, Tue, Thu, Sat) */}
+            <div className="flex flex-col justify-between text-[9px] text-slate-500 font-mono pr-1 select-none h-[116px]">
+              <span>Sun</span>
+              <span>Tue</span>
+              <span>Thu</span>
+              <span>Sat</span>
+            </div>
+
+            {/* Weeks Columns */}
+            {weeks.map((week, wIdx) => (
+              <div key={wIdx} className="flex flex-col gap-1.5">
+                {week.map((day) => {
+                  const isSelected = selectedDay?.date === day.date;
+                  return (
+                    <button
+                      key={day.date}
+                      type="button"
+                      onClick={() => setSelectedDay(day)}
+                      onMouseEnter={() => setHoveredDay(day)}
+                      onMouseLeave={() => setHoveredDay(null)}
+                      title={`${day.formattedDate}: ${day.count} activities, +${day.xp} XP`}
+                      className={`w-3.5 h-3.5 rounded-[3px] transition-all transform hover:scale-125 focus:outline-none ${
+                        day.level === 0
+                          ? 'bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/40'
+                          : day.level === 1
+                          ? 'bg-emerald-950 hover:bg-emerald-900 border border-emerald-800/60'
+                          : day.level === 2
+                          ? 'bg-emerald-700 hover:bg-emerald-600 border border-emerald-600'
+                          : day.level === 3
+                          ? 'bg-emerald-500 hover:bg-emerald-400 border border-emerald-400'
+                          : 'bg-emerald-400 hover:bg-emerald-300 border border-emerald-200 shadow-sm shadow-emerald-400/50'
+                      } ${isSelected ? 'ring-2 ring-emerald-300 ring-offset-1 ring-offset-slate-900' : ''}`}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Selected / Hovered Day Detail */}
+        {activeDay && (
+          <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-white">{activeDay.formattedDate}</span>
+                <span className="text-[11px] text-slate-400">({activeDay.weekday})</span>
+                {activeDay.count > 0 && (
+                  <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
+                    +{activeDay.xp} XP
+                  </span>
+                )}
+              </div>
+              <p className="text-slate-300 mt-0.5 text-xs">
+                {activeDay.count > 0 ? (
+                  <>
+                    <strong className="text-emerald-300">{activeDay.count}</strong> eco {activeDay.count === 1 ? 'task' : 'tasks'} completed on this day
+                  </>
+                ) : (
+                  <span className="text-slate-500">No care activities recorded on this date</span>
+                )}
+              </p>
+            </div>
+            {activeDay.activities?.length > 0 && (
+              <div className="text-[11px] text-slate-300 max-w-sm">
+                <p className="text-slate-500 text-[10px] uppercase font-semibold">Activities:</p>
+                <div className="flex flex-wrap gap-1 mt-0.5">
+                  {activeDay.activities.map((act, aIdx) => (
+                    <span key={aIdx} className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-200 text-[10px]">
+                      {act}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function getTimeGreeting(hour = new Date().getHours()) {
   if (hour >= 5 && hour < 12) return 'Good Morning';
   if (hour >= 12 && hour < 17) return 'Good Afternoon';
@@ -197,6 +424,8 @@ function LivePlantRobotCard({
   toast,
   isNgo,
   weatherCare,
+  pendingReminders = [],
+  onCompleteReminder,
   onQuickCareClick
 }) {
   const [hour, setHour] = useState(() => new Date().getHours());
@@ -311,8 +540,9 @@ function LivePlantRobotCard({
   };
 
   return (
-    <div className="p-4 rounded-2xl bg-slate-900/85 border border-emerald-500/25 flex flex-col md:flex-row items-center justify-between gap-4 shadow-lg">
-      <div className="flex items-center gap-4 w-full md:w-auto">
+    <div className="w-full h-full p-4 rounded-2xl bg-slate-900/85 border border-emerald-500/25 flex flex-col justify-between gap-3 shadow-lg">
+      <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-4 w-full md:w-auto">
         {/* Interactive Smart Planter-Bot OLED Face */}
         <button
           type="button"
@@ -447,6 +677,29 @@ function LivePlantRobotCard({
               ? ROBOT_CARE_TIPS[tipIdx]
               : moodMeta.speech}
           </div>
+
+          {/* Thirsty quick-complete: show first pending reminder inline */}
+          {activeMood === 'thirsty' && pendingReminders.length > 0 && onCompleteReminder && (
+            <div className="mt-1.5 p-2 rounded-xl bg-sky-500/10 border border-sky-400/25 flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-white truncate">
+                  {pendingReminders[0].title}
+                </p>
+                <p className="text-[10px] text-slate-400">
+                  {pendingReminders[0].careType} • Due{' '}
+                  {new Date(pendingReminders[0].dueDate).toLocaleDateString()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onCompleteReminder(pendingReminders[0])}
+                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 text-xs font-bold transition"
+              >
+                Done +20
+              </button>
+            </div>
+          )}
+
           {manualMoodIdx !== null && (
             <p className="text-[11px] text-emerald-300/80">{ROBOT_CARE_TIPS[tipIdx]}</p>
           )}
@@ -482,6 +735,30 @@ function LivePlantRobotCard({
             </button>
           )}
         </div>
+      </div>
+      </div>
+
+      {/* Compact Live Care & XP Status Strip */}
+      <div className="pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 font-semibold">
+            Level {user?.level || 1} • {user?.xp || 0} XP
+          </span>
+          <span className="px-2 py-0.5 rounded-md bg-slate-800/90 border border-slate-700/80 text-slate-200">
+            {summary?.totalPlants || 0} {summary?.totalPlants === 1 ? 'Plant' : 'Plants'}
+          </span>
+        </div>
+        <span
+          className={`px-2 py-0.5 rounded-md font-medium ${
+            pendingCount > 0
+              ? 'bg-sky-500/15 text-sky-300 border border-sky-400/30'
+              : 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
+          }`}
+        >
+          {pendingCount > 0
+            ? `${pendingCount} care ${pendingCount === 1 ? 'task' : 'tasks'} due today`
+            : "Today's care caught up"}
+        </span>
       </div>
     </div>
   );
@@ -758,6 +1035,9 @@ export default function App() {
 
   // Role & Profile Modal
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileModalTab, setProfileModalTab] = useState('heatmap'); // 'heatmap' | 'edit'
+  const [maintainingStreak, setMaintainingStreak] = useState(false);
+  const [claimingStreakReward, setClaimingStreakReward] = useState(false);
   const [profileForm, setProfileForm] = useState({
     name: '',
     role: 'individual',
@@ -1332,21 +1612,59 @@ export default function App() {
   };
 
   const handleCompleteReminder = async (reminder) => {
+    // Guard against double-click on an already-completed reminder
+    if (reminder.completed) return;
     try {
+      // Optimistic update: immediately mark completed in local state so UI doesn't flicker
+      setDashboard((prev) => {
+        if (!prev) return prev;
+        const patchReminders = (list = []) =>
+          list.map((r) => (r._id === reminder._id ? { ...r, completed: true } : r));
+        return {
+          ...prev,
+          pendingReminders: (prev.pendingReminders || []).filter((r) => r._id !== reminder._id),
+          allReminders: patchReminders(prev.allReminders),
+          summary: {
+            ...prev.summary,
+            pendingRemindersCount: Math.max(0, (prev.summary?.pendingRemindersCount || 0) - 1)
+          }
+        };
+      });
+
       const res = await api.completeReminder(reminder._id);
-      showToast(`Completed "${reminder.title}"`, res.xpAwarded, res.newlyUnlockedBadges);
+      if (res.alreadyClaimedToday) {
+        showToast(`Completed "${reminder.title}" — Already claimed today's XP`);
+      } else {
+        showToast(`Completed "${reminder.title}"`, res.xpAwarded, res.newlyUnlockedBadges);
+      }
+      // Full refresh to pick up new recurring reminder (if any) and updated XP
       await loadWorkspaceData();
     } catch (err) {
+      // Rollback optimistic update on error
+      await loadWorkspaceData();
       setGlobalError(err.message || 'Failed to complete reminder');
     }
   };
 
   const handleDeleteReminder = async (reminderId) => {
     try {
+      setDashboard((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          pendingReminders: (prev.pendingReminders || []).filter((r) => r._id !== reminderId),
+          allReminders: (prev.allReminders || []).filter((r) => r._id !== reminderId),
+          summary: {
+            ...prev.summary,
+            pendingRemindersCount: (prev.pendingReminders || []).filter((r) => r._id !== reminderId).length
+          }
+        };
+      });
       await api.deleteReminder(reminderId);
       showToast('Reminder removed');
       await loadWorkspaceData();
     } catch (err) {
+      await loadWorkspaceData();
       setGlobalError(err.message || 'Failed to delete reminder');
     }
   };
@@ -1366,7 +1684,39 @@ export default function App() {
     }
   };
 
+  const handleMaintainStreak = async () => {
+    try {
+      setMaintainingStreak(true);
+      const res = await api.maintainStreak();
+      if (res.user) setUser(res.user);
+      showToast(res.message, res.xpAwarded);
+      await loadWorkspaceData();
+    } catch (err) {
+      setGlobalError(err.message || 'Failed to maintain streak');
+    } finally {
+      setMaintainingStreak(false);
+    }
+  };
+
+  const handleClaim5DayStreak = async () => {
+    try {
+      setClaimingStreakReward(true);
+      const res = await api.claimStreakReward();
+      if (res.user) setUser(res.user);
+      showToast(res.message, res.xpAwarded, res.newlyUnlockedBadges);
+      await loadWorkspaceData();
+    } catch (err) {
+      setGlobalError(err.message || 'Failed to claim 5-day streak reward');
+    } finally {
+      setClaimingStreakReward(false);
+    }
+  };
+
   const handleJoinChallenge = async (challengeId) => {
+    if (challengeId === 'daily-streak-maintainer') {
+      await handleMaintainStreak();
+      return;
+    }
     try {
       const res = await api.joinChallenge(challengeId);
       showToast(
@@ -1725,13 +2075,15 @@ export default function App() {
 
             {/* LIVE PLANT ROBOT & WEATHER CARE ADVISOR */}
             <div className="grid lg:grid-cols-3 gap-4 items-stretch">
-              <div className="lg:col-span-2">
+              <div className="lg:col-span-2 flex">
                 <LivePlantRobotCard
                   user={user}
                   summary={summary}
                   toast={toast}
                   isNgo={isNgo}
                   weatherCare={weatherCare}
+                  pendingReminders={dashboard?.pendingReminders || []}
+                  onCompleteReminder={handleCompleteReminder}
                   onQuickCareClick={() => setActiveTab('gamification')}
                 />
               </div>
@@ -2363,21 +2715,16 @@ export default function App() {
                 <div className="h-64 w-full">
                   {dashboard?.growthSeries?.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={dashboard.growthSeries}>
-                        <defs>
-                          <linearGradient id="heightGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.45} />
-                            <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                          </linearGradient>
-                          <linearGradient id="canopyGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.35} />
-                            <stop offset="95%" stopColor="#38bdf8" stopOpacity={0} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                      <BarChart
+                        data={dashboard.growthSeries}
+                        margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+                        barGap={6}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
                         <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
                         <YAxis stroke="#94a3b8" fontSize={11} />
                         <Tooltip
+                          cursor={{ fill: 'rgba(16, 185, 129, 0.08)' }}
                           contentStyle={{
                             backgroundColor: '#0f172a',
                             border: '1px solid rgba(16,185,129,0.3)',
@@ -2385,24 +2732,26 @@ export default function App() {
                             color: '#f8fafc',
                             fontSize: '12px'
                           }}
+                          formatter={(value, name) =>
+                            name.includes('Height') ? [`${value} cm`, name] : [`${value}%`, name]
+                          }
                         />
-                        <Area
-                          type="monotone"
+                        <Legend wrapperStyle={{ fontSize: '12px', color: '#cbd5e1' }} />
+                        <Bar
                           dataKey="heightCm"
                           name="Height (cm)"
-                          stroke="#10b981"
-                          fill="url(#heightGrad)"
-                          strokeWidth={2}
+                          fill="#10b981"
+                          radius={[6, 6, 0, 0]}
+                          maxBarSize={28}
                         />
-                        <Area
-                          type="monotone"
+                        <Bar
                           dataKey="canopyCoveragePct"
                           name="Canopy (%)"
-                          stroke="#38bdf8"
-                          fill="url(#canopyGrad)"
-                          strokeWidth={2}
+                          fill="#38bdf8"
+                          radius={[6, 6, 0, 0]}
+                          maxBarSize={28}
                         />
-                      </AreaChart>
+                      </BarChart>
                     </ResponsiveContainer>
                   ) : (
                     <div className="h-full flex flex-col items-center justify-center text-slate-400 text-sm text-center">
@@ -2459,8 +2808,16 @@ export default function App() {
                     ))
                   ) : (
                     <div className="h-full flex flex-col items-center justify-center text-slate-400 text-sm py-8 text-center">
-                      <CheckCircle2 className="w-7 h-7 text-emerald-500/60 mb-2" />
-                      All care reminders caught up!
+                      <CheckCircle2 className="w-7 h-7 text-emerald-500/70 mb-2" />
+                      <p className="font-semibold text-emerald-300">Today&apos;s Task is Completed</p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        {new Date().toLocaleDateString(undefined, {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric'
+                        })}{' '}
+                        • All care reminders caught up!
+                      </p>
                     </div>
                   )}
                 </div>
@@ -2475,40 +2832,57 @@ export default function App() {
                   Green Gamers Leaderboard
                 </h3>
                 <div className="space-y-2">
-                  {(dashboard?.leaderboard || []).map((entry, idx) => (
-                    <div
-                      key={entry._id || idx}
-                      className="flex items-center justify-between p-2.5 rounded-xl bg-slate-800/60 border border-slate-700/50"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold ${
-                            idx === 0
-                              ? 'bg-amber-400 text-slate-950'
-                              : idx === 1
-                              ? 'bg-slate-300 text-slate-950'
-                              : idx === 2
-                              ? 'bg-amber-700 text-white'
-                              : 'bg-slate-700 text-slate-300'
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-white truncate">
-                            {entry.role === 'ngo' && entry.organizationName
-                              ? entry.organizationName
-                              : entry.name}
-                          </p>
-                          <p className="text-[11px] text-slate-400">
-                            {entry.role === 'ngo' ? 'NGO' : `Lv ${entry.level}`} •{' '}
-                            {entry.badges?.length || 0} badges
-                          </p>
+                  {(dashboard?.leaderboard || []).map((entry, idx) => {
+                    const isMe =
+                      entry.isCurrentUser ||
+                      entry._id === user?._id ||
+                      entry.name === user?.name;
+                    return (
+                      <div
+                        key={entry._id || idx}
+                        className={`flex items-center justify-between p-2.5 rounded-xl border transition ${
+                          isMe
+                            ? 'bg-emerald-950/70 border-emerald-400/60 shadow-md shadow-emerald-950/60 ring-1 ring-emerald-400/40'
+                            : 'bg-slate-800/60 border-slate-700/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold ${
+                              idx === 0
+                                ? 'bg-amber-400 text-slate-950'
+                                : idx === 1
+                                ? 'bg-slate-300 text-slate-950'
+                                : idx === 2
+                                ? 'bg-amber-700 text-white'
+                                : 'bg-slate-700 text-slate-300'
+                            }`}
+                          >
+                            {entry.rank || idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                              <span>
+                                {entry.role === 'ngo' && entry.organizationName
+                                  ? entry.organizationName
+                                  : entry.name}
+                              </span>
+                              {isMe && (
+                                <span className="px-1.5 py-0.2 rounded bg-emerald-500 text-slate-950 text-[10px] font-bold">
+                                  You
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-slate-400 truncate">
+                              {entry.role === 'ngo' ? 'NGO' : `Lv ${entry.level}`} •{' '}
+                              {entry.badges?.length || 0} badges • {entry.location || 'India'}
+                            </p>
+                          </div>
                         </div>
+                        <span className="text-xs font-bold text-emerald-300 shrink-0">{entry.xp} XP</span>
                       </div>
-                      <span className="text-xs font-bold text-emerald-300">{entry.xp} XP</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2518,31 +2892,56 @@ export default function App() {
                   Eco Challenges
                 </h3>
                 <div className="space-y-3">
-                  {(dashboard?.challenges || []).map((challenge) => (
-                    <div
-                      key={challenge.id}
-                      className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/60"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-semibold text-white">{challenge.title}</p>
-                          <p className="text-xs text-slate-400 mt-1">{challenge.description}</p>
+                  {(dashboard?.challenges || []).map((challenge) => {
+                    const isStreak = challenge.isStreakTask;
+                    return (
+                      <div
+                        key={challenge.id}
+                        className={`p-3 rounded-xl border transition ${
+                          isStreak
+                            ? 'bg-gradient-to-r from-amber-500/10 via-slate-800/80 to-slate-800/80 border-amber-500/30'
+                            : 'bg-slate-800/60 border-slate-700/60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {isStreak && <Flame className="w-3.5 h-3.5 text-amber-400" />}
+                              <p className="text-sm font-semibold text-white">{challenge.title}</p>
+                              {isStreak && (
+                                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                  🔥 {dashboard?.streakInfo?.currentStreak || 0}d
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-400 mt-1">{challenge.description}</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isStreak ? challenge.completedToday || maintainingStreak : challenge.joined}
+                            onClick={() => handleJoinChallenge(challenge.id)}
+                            className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                              isStreak
+                                ? challenge.completedToday
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 cursor-default'
+                                  : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                                : challenge.joined
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 cursor-default'
+                                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                            }`}
+                          >
+                            {isStreak
+                              ? challenge.completedToday
+                                ? 'Maintained Today'
+                                : `Maintain +${challenge.rewardXp} XP`
+                              : challenge.joined
+                              ? 'Joined'
+                              : `Join +${challenge.rewardXp} XP`}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          disabled={challenge.joined}
-                          onClick={() => handleJoinChallenge(challenge.id)}
-                          className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                            challenge.joined
-                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 cursor-default'
-                              : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                          }`}
-                        >
-                          {challenge.joined ? 'Joined' : `Join +${challenge.rewardXp} XP`}
-                        </button>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2643,6 +3042,16 @@ export default function App() {
                 )}
               </div>
             </div>
+
+            {/* DAILY ACTIVITY CONSISTENCY HEATMAP & STREAK HUB */}
+            <DailyActivityHeatmap
+              heatmapDays={dashboard?.activityHeatmap || []}
+              streakInfo={dashboard?.streakInfo || {}}
+              onMaintainStreak={handleMaintainStreak}
+              onClaim5DayStreak={handleClaim5DayStreak}
+              maintainingStreak={maintainingStreak}
+              claimingReward={claimingStreakReward}
+            />
           </div>
         )}
 
@@ -2952,7 +3361,18 @@ export default function App() {
                           {comm.memberCount} {comm.memberCount === 1 ? 'member' : 'members'}
                         </span>
                       </div>
-                      <h3 className="text-sm font-bold text-white">{comm.name}</h3>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-white">{comm.name}</h3>
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            (user?.xp ?? 0) >= (comm.requiredXp ?? 0)
+                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                          }`}
+                        >
+                          {comm.requiredXp > 0 ? `${comm.requiredXp} XP` : 'Open'}
+                        </span>
+                      </div>
                       <p className="text-xs text-slate-400 line-clamp-3">{comm.description}</p>
                     </div>
 
@@ -2969,17 +3389,24 @@ export default function App() {
                       </div>
                       <button
                         type="button"
+                        disabled={!comm.isJoined && (user?.xp ?? 0) < (comm.requiredXp ?? 0)}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleToggleCommunity(comm);
                         }}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed ${
                           comm.isJoined
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 hover:bg-rose-500/20 hover:text-rose-200 hover:border-rose-400/40'
-                            : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                            : (user?.xp ?? 0) >= (comm.requiredXp ?? 0)
+                              ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                              : 'bg-slate-800 text-slate-400 border border-slate-700'
                         }`}
                       >
-                        {comm.isJoined ? 'Joined' : 'Join'}
+                        {comm.isJoined
+                          ? 'Leave'
+                          : (user?.xp ?? 0) >= (comm.requiredXp ?? 0)
+                            ? 'Join'
+                            : `Need ${comm.requiredXp} XP`}
                       </button>
                     </div>
                   </div>
@@ -3561,16 +3988,39 @@ export default function App() {
                 )}
               </div>
             </div>
+
+            {/* DAILY ACTIVITY CONSISTENCY HEATMAP & STREAK HUB */}
+            <DailyActivityHeatmap
+              heatmapDays={dashboard?.activityHeatmap || []}
+              streakInfo={dashboard?.streakInfo || {}}
+              onMaintainStreak={handleMaintainStreak}
+              onClaim5DayStreak={handleClaim5DayStreak}
+              maintainingStreak={maintainingStreak}
+              claimingReward={claimingStreakReward}
+            />
           </div>
         )}
       </main>
 
       {/* PROFILE & ROLE EDITOR MODAL */}
       {profileModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-emerald-500/30 p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl bg-slate-900 border border-emerald-500/30 p-6 shadow-2xl space-y-4 my-8">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white">Profile &amp; Account Role</h3>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300 font-bold text-base">
+                  {(user?.name || 'E').slice(0, 1).toUpperCase()}
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <span>{user?.name || 'Eco Ranger'}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      Lv {user?.level || 1} • {user?.xp || 0} XP
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400">{user?.email}</p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setProfileModalOpen(false)}
@@ -3579,93 +4029,137 @@ export default function App() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleSaveProfile} className="space-y-3">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Account Role</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setProfileForm({ ...profileForm, role: 'individual' })}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold ${
-                      profileForm.role === 'individual'
-                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                        : 'bg-slate-800 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    Individual
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProfileForm({ ...profileForm, role: 'ngo' })}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold ${
-                      profileForm.role === 'ngo'
-                        ? 'bg-teal-500/20 border-teal-400 text-teal-200'
-                        : 'bg-slate-800 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    NGO / Group
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Name</label>
-                <input
-                  type="text"
-                  required
-                  value={profileForm.name}
-                  onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white"
+
+            {/* Profile Navigation Tabs */}
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
+              <button
+                type="button"
+                onClick={() => setProfileModalTab('heatmap')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                  profileModalTab === 'heatmap'
+                    ? 'bg-emerald-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                Activity Consistency Heatmap
+              </button>
+              <button
+                type="button"
+                onClick={() => setProfileModalTab('edit')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                  profileModalTab === 'edit'
+                    ? 'bg-emerald-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                }`}
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                Edit Profile Info
+              </button>
+            </div>
+
+            {/* Tab 1: Activity Heatmap & Streaks */}
+            {profileModalTab === 'heatmap' ? (
+              <div className="space-y-4 pt-1">
+                <DailyActivityHeatmap
+                  heatmapDays={dashboard?.activityHeatmap || []}
+                  streakInfo={dashboard?.streakInfo || {}}
+                  onMaintainStreak={handleMaintainStreak}
+                  onClaim5DayStreak={handleClaim5DayStreak}
+                  maintainingStreak={maintainingStreak}
+                  claimingReward={claimingStreakReward}
                 />
               </div>
-              {profileForm.role === 'ngo' && (
+            ) : (
+              /* Tab 2: Profile Settings Form */
+              <form onSubmit={handleSaveProfile} className="space-y-3 pt-1">
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">Organization Name</label>
+                  <label className="block text-xs text-slate-300 mb-1">Account Role</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setProfileForm({ ...profileForm, role: 'individual' })}
+                      className={`py-2 px-3 rounded-xl border text-xs font-semibold ${
+                        profileForm.role === 'individual'
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                          : 'bg-slate-800 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      Individual
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setProfileForm({ ...profileForm, role: 'ngo' })}
+                      className={`py-2 px-3 rounded-xl border text-xs font-semibold ${
+                        profileForm.role === 'ngo'
+                          ? 'bg-teal-500/20 border-teal-400 text-teal-200'
+                          : 'bg-slate-800 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      NGO / Group
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Name</label>
                   <input
                     type="text"
-                    value={profileForm.organizationName}
-                    onChange={(e) =>
-                      setProfileForm({ ...profileForm, organizationName: e.target.value })
-                    }
-                    placeholder="GreenRoots Collective"
+                    required
+                    value={profileForm.name}
+                    onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white"
                   />
                 </div>
-              )}
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Location</label>
-                <input
-                  type="text"
-                  value={profileForm.location}
-                  onChange={(e) => setProfileForm({ ...profileForm, location: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Bio</label>
-                <textarea
-                  rows={2}
-                  value={profileForm.bio}
-                  onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setProfileModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm"
-                >
-                  {savingProfile ? 'Saving...' : 'Save Profile'}
-                </button>
-              </div>
-            </form>
+                {profileForm.role === 'ngo' && (
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">Organization Name</label>
+                    <input
+                      type="text"
+                      value={profileForm.organizationName}
+                      onChange={(e) =>
+                        setProfileForm({ ...profileForm, organizationName: e.target.value })
+                      }
+                      placeholder="GreenRoots Collective"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Location</label>
+                  <input
+                    type="text"
+                    value={profileForm.location}
+                    onChange={(e) => setProfileForm({ ...profileForm, location: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Bio</label>
+                  <textarea
+                    rows={2}
+                    value={profileForm.bio}
+                    onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm text-white"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setProfileModalOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm"
+                  >
+                    {savingProfile ? 'Saving...' : 'Save Profile'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}
@@ -3902,14 +4396,16 @@ export default function App() {
               </button>
             </div>
 
-            <div className="space-y-4 max-h-[55vh] overflow-y-auto gg-scrollbar pr-1">
+            <div className="space-y-4 max-h-[60vh] overflow-y-auto gg-scrollbar pr-1">
               {(activeCourse.lessons || []).map((lesson, idx) => (
                 <div
                   key={idx}
-                  className="p-4 rounded-2xl bg-slate-800/70 border border-slate-700/70 space-y-2.5"
+                  className="p-4 rounded-2xl bg-slate-800/70 border border-slate-700/70 space-y-3"
                 >
                   <h4 className="text-sm font-bold text-emerald-300">{lesson.title}</h4>
-                  <p className="text-sm text-slate-200 leading-relaxed">{lesson.content}</p>
+                  <div className="space-y-2.5 text-sm text-slate-200 leading-relaxed whitespace-pre-line">
+                    {lesson.content}
+                  </div>
                   {lesson.checklist?.length > 0 && (
                     <div className="pt-2 space-y-1.5">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
